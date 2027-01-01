@@ -39,6 +39,11 @@ final class CirclePlaceTests: XCTestCase {
   }
 
   @MainActor
+  func testReplyAboveAComment() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.circle.measureNestedReply(at: size) }
+  }
+
+  @MainActor
   func testOwnReply() throws {
     for size in MeasuredSize.allCases { try MeasuredPage.circle.measureReply(at: size) }
   }
@@ -61,9 +66,25 @@ final class CirclePlaceTests: XCTestCase {
   @MainActor
   func testLinkedReply() {
     let link = "screenr-dev:///?item=\(FeedFixture.alicePost)&reply=8"
+    let launch = FixtureLaunch(viewer: "hana", link: link)
     for size in MeasuredSize.allCases {
-      MeasuredPage.measureLink("Circle", to: link, showing: "8", at: size)
+      MeasuredPage.measureLink("Circle", launch, showing: "8", at: size)
     }
+  }
+
+  @MainActor
+  func testLinkedReplyFarDown() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.measureFarLink(toReply: "5", at: size) }
+  }
+
+  @MainActor
+  func testLinkedEntryFarDown() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.measureFarLink(toReply: nil, at: size) }
+  }
+
+  @MainActor
+  func testStartedConversation() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.measureStartedPost(at: size) }
   }
 }
 
@@ -98,6 +119,11 @@ final class ProfilePlaceTests: XCTestCase {
     for size in MeasuredSize.allCases {
       try MeasuredPage.profile.measureReads(at: size, from: .composer)
     }
+  }
+
+  @MainActor
+  func testReplyAboveAComment() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.profile.measureNestedReply(at: size) }
   }
 
   @MainActor
@@ -153,6 +179,11 @@ final class TitlePagePlaceTests: XCTestCase {
   }
 
   @MainActor
+  func testReplyAboveAComment() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.title.measureNestedReply(at: size) }
+  }
+
+  @MainActor
   func testOwnReply() throws {
     for size in MeasuredSize.allCases { try MeasuredPage.title.measureReply(at: size) }
   }
@@ -180,5 +211,10 @@ final class TitlePagePlaceTests: XCTestCase {
   @MainActor
   func testStartedConversation() throws {
     for size in MeasuredSize.allCases { try MeasuredPage.measureStartedConversation(at: size) }
+  }
+
+  @MainActor
+  func testFriendLine() throws {
+    for size in MeasuredSize.allCases { try MeasuredPage.measureFriendLine(at: size) }
   }
 }

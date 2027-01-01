@@ -1779,7 +1779,9 @@ ScreenContent(model: model) { screen in
     open in it stays open: `FeedModel.receive` takes the card's drafts, open
     discussion, and title actions along to its new holder. Rows named for the
     holder's ID instead made the reader's own Recommend send their card off the
-    screen.
+    screen. When a card's entries part, the row stays with the one that held it
+    and has its discussion, and when two cards become one, it takes the row of
+    the one whose title actions the reader used.
   - **The top of the page:** what shows above the entries, such as a title page's
     details, stays put while the page rests at its top or it fills the screen,
     with new entries beneath it. A resize keeps the feed's offset while any of it
@@ -1838,8 +1840,9 @@ ScreenContent(model: model) { screen in
   - **Measuring the place:** before and after changing these rules, measure
     them. `CirclePlaceTests`, `ProfilePlaceTests`, and `TitlePagePlaceTests`
     take each page through a new read and New activity at its top, at an entry,
-    at a comment, and around an open composer; the reader's own reply and card;
-    a link to a reply; Start a conversation; and a new text size, all but the
+    at a comment, and around an open composer; a reply arriving above the
+    comment; the reader's own reply and card; links and the friend line, far
+    down the page too; Start a conversation; and a new text size, all but the
     last at three text sizes. A landing check runs them only when
     `PlaceMeasurementTests.swift` changes, since they take about 20 minutes. Run
     them on the revision before the change, with the tests as they are now, and

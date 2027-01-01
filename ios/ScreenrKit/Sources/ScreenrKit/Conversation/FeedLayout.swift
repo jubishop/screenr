@@ -70,13 +70,17 @@ public struct FeedLayout: Hashable, Sendable {
   // `viewer` is the reader's user ID. Without accepted activity, the
   // snapshot is accepted as a whole.
   public init(snapshot: [FeedItem], accepted: AcceptedActivity?, viewer: String) {
-    self.init(snapshot: snapshot, accepted: accepted, rows: CardRows(), viewer: viewer)
+    self.init(
+      snapshot: snapshot,
+      accepted: accepted,
+      rows: CardRows().following(snapshot),
+      viewer: viewer
+    )
   }
 
-  // `rows` are those of the feed's cards before this snapshot.
+  // `rows` are those of the snapshot's cards.
   init(snapshot: [FeedItem], accepted: AcceptedActivity?, rows: CardRows, viewer: String) {
     let accepted = accepted ?? AcceptedActivity(snapshot)
-    let rows = rows.following(snapshot)
     incoming = snapshot.count { item in
       let previous = accepted.entry(for: item)
       if item.ownerId != viewer, previous?.activity != item.activityAt { return true }

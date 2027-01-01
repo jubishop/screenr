@@ -216,7 +216,12 @@ public final class FeedModel {
 
   // What the feed shows of a snapshot. `viewer` is the reader's user ID.
   public func layout(_ snapshot: [FeedItem], viewer: String) -> FeedLayout {
-    FeedLayout(snapshot: snapshot, accepted: shown(snapshot), rows: cardRows, viewer: viewer)
+    FeedLayout(
+      snapshot: snapshot,
+      accepted: shown(snapshot),
+      rows: cardRows.following(snapshot, acted: titleActions.entry),
+      viewer: viewer
+    )
   }
 
   // A title page's rows: the layout's entries with the mentioned-in `cards`
@@ -257,7 +262,7 @@ public final class FeedModel {
   // now, unless a comment is posting, which ends with the entry it went to.
   private func followCards(to snapshot: [FeedItem]) {
     let old = cardRows
-    cardRows = old.following(snapshot)
+    cardRows = old.following(snapshot, acted: titleActions.entry)
     for item in snapshot {
       guard let holder = old.holder(in: cardRows.row(of: item.id)), holder != item.id else {
         continue

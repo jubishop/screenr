@@ -72,43 +72,96 @@ struct CardRowsTests {
     #expect(feed.actsForTitle(of: review))
   }
 
-  // The reader's Want to watch gives way to an entry of its own.
+  // The reader's Want to watch gives way to an entry of its own, while the feed also
+  // shows a review of theirs for the title, too old to share its card.
   @Test func keepsACardsRowAsTheReadersStatusReplacesIt() throws {
-    let feed = FeedModel(api: RecordingAPI(), refresh: {})
-    feed.receive(snapshot, viewer: alice)
-    let read = try snapshot(
-      replacing: wantToWatch,
-      with: "watching",
-      changing: ["item_type": "progress", "status": "watching"]
+    let review = try FeedFixtures.entry(
+      wantToWatch,
+      changing: [
+        "id": "review", "item_type": "review", "activity_at": .string("2026-09-01T12:00:00Z"),
+      ]
     )
+    let feed = FeedModel(api: RecordingAPI(), refresh: {})
+    feed.receive(snapshot + [review], viewer: alice)
+    let read =
+      try snapshot(
+        replacing: wantToWatch,
+        with: "watching",
+        changing: ["item_type": "progress", "status": "watching"]
+      ) + [review]
 
     let layout = feed.layout(read, viewer: alice)
 
     #expect(layout.entries.first?.id == "watching")
     #expect(layout.entries.first?.row == wantToWatch)
+    #expect(layout.entries.last?.row == "review")
   }
 
-  // Once the card's first entry shows on its own again, the row is its own.
-  @Test func givesEachOfACardsEntriesARowOnceTheyPart() throws {
+  // Alice recommends the show days after she started it, which gets a card of its
+  // own, and finishes it from there. Her status joins that card and comes to hold it.
+  @Test func keepsTheRowOfTheCardTheReaderUsedAsTwoBecomeOne() throws {
+    let recommend = try FeedFixtures.entry(
+      progress,
+      changing: [
+        "id": "recommend", "item_type": "recommended",
+        "activity_at": .string("2026-10-13T12:02:00Z"),
+      ]
+    )
+    let old = snapshot + [recommend]
+    let feed = FeedModel(api: RecordingAPI(), refresh: {})
+    feed.receive(old, viewer: alice)
+    feed.open(.entry("recommend"))
+    feed.setBody("So cold", for: .entry("recommend"))
+    feed.openStatus(recommend, viewer: alice)
+    let read = try snapshot(
+      replacing: progress,
+      with: progress,
+      changing: ["combined": [combined("recommend", "recommended")]]
+    )
+
+    let row = FeedScrollTarget.entry("recommend")
+    #expect(feed.change(from: old, to: read, viewer: alice) == .read(acted: [row]))
+    feed.receive(read, viewer: alice)
+
+    let layout = feed.layout(read, viewer: alice)
+    #expect(layout.entries.first?.id == progress)
+    #expect(layout.entries.first?.row == "recommend")
+    #expect(feed.isOpen(.entry(progress)))
+    #expect(feed.draft(for: .entry(progress)).body == "So cold")
+  }
+
+  // Alice watches the show again days after the review that took over its card, so
+  // her status leaves the card. The review keeps its row, with the reply she is
+  // writing to a comment on it.
+  @Test func leavesACardsRowToItsHolderAsTheyPart() throws {
     let feed = FeedModel(api: RecordingAPI(), refresh: {})
     feed.receive(snapshot, viewer: alice)
-    let review = try snapshot(
+    let together = try snapshot(
       replacing: progress,
       with: "review",
       changing: ["item_type": "review", "combined": [combined(progress, "progress")]]
     )
-    feed.receive(review, viewer: alice)
+    feed.receive(together, viewer: alice)
+    let reply = ComposerTarget.reply(entry: "review", comment: "1")
+    feed.open(reply)
+    feed.setBody("Agreed", for: reply)
     let apart = try snapshot(
       replacing: progress,
       with: "review",
       changing: ["item_type": "review"]
     )
-    let first = try #require(snapshot.first { $0.id == progress })
+    let again = try FeedFixtures.entry(
+      progress,
+      changing: ["activity_at": .string("2026-10-16T12:00:00Z")]
+    )
 
-    let rows = feed.layout(apart + [first], viewer: alice).entries.map(\.row)
+    feed.receive(apart + [again], viewer: alice)
 
-    #expect(rows.contains("review"))
-    #expect(Set(rows).count == rows.count)
-    #expect(rows.contains(progress))
+    let entries = feed.layout(apart + [again], viewer: alice).entries
+    #expect(entries.first?.id == progress)
+    #expect(entries.first { $0.id == "review" }?.row == progress)
+    #expect(Set(entries.map(\.row)).count == entries.count)
+    #expect(feed.isOpen(reply))
+    #expect(feed.draft(for: reply).body == "Agreed")
   }
 }

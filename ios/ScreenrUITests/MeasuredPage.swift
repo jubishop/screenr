@@ -265,25 +265,48 @@ struct MeasuredPage {
     XCTAssertEqual(end, start, accuracy: 1, "\(name), the text at its old size")
   }
 
+  // Ben answers a comment above the one that the reader is at, in the same entry,
+  // and they tap New activity to see his reply.
+  @MainActor
+  func measureNestedReply(at size: MeasuredSize) throws {
+    let fixtures = try FixtureLaunch.copyOfFixtures()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    try lengthen(in: fixtures)
+    try FixtureLaunch.addNestedReply(to: fixture, as: next, in: fixtures)
+    let update = FixtureUpdate("screen/\(next)")
+    let app = launch(FixtureLaunch(fixtures: fixtures, textSize: size.rawValue, update: update))
+    for replies in ["View 2 replies", "View 1 reply"] {
+      let show = app.entry(FeedFixture.aliceComment).buttons[replies]
+      app.scrollTo(show)
+      show.tap()
+    }
+    let comment = app.comment("7")
+    app.read(comment, by: comment.buttons["Reply"], below: 20)
+    let start = comment.frame.minY
+
+    update.send()
+    let newActivity = app.buttons["New activity"]
+    guard newActivity.waitForExistence(timeout: 10) else {
+      return XCTFail("\(name), \(size), no New activity at a reply above")
+    }
+    newActivity.tapOnceStill()
+    XCTAssertTrue(newActivity.waitForNonExistence(timeout: 5), "\(name), \(size)")
+    let end = comment.frame.minY
+    report("a reply above, in the same entry", size, [start, end])
+    XCTAssertTrue(app.comment("101").exists, "\(name), \(size), no reply above")
+    XCTAssertEqual(end, start, accuracy: 1, "\(name), \(size), a reply above")
+  }
+
   // A link opens the page at a reply, which shows between the bars, or starts
   // there when it is taller than the room between them.
   @MainActor
   static func measureLink(
     _ name: String,
-    to link: String,
+    _ launch: FixtureLaunch,
     showing reply: String,
     at size: MeasuredSize
   ) {
-    let app = XCUIApplication()
-    app.launch(
-      with: FixtureLaunch(
-        viewer: "hana",
-        link: link,
-        textSize: size.rawValue,
-        animations: .on,
-        posters: .solid
-      )
-    )
+    let app = open(launch, at: size)
     let comment = app.comment(reply)
     guard comment.waitForExistence(timeout: 10) else {
       return XCTFail("\(name), \(size), no linked reply")
@@ -301,7 +324,38 @@ struct MeasuredPage {
   @MainActor
   static func measureTitleLink(at size: MeasuredSize) {
     let link = "screenr-dev://titles/tv/201?item=\(FeedFixture.aliceComment)&reply=5"
-    measureLink(title.name, to: link, showing: "5", at: size)
+    measureLink(title.name, FixtureLaunch(viewer: "hana", link: link), showing: "5", at: size)
+  }
+
+  // A link opens Circle at an entry, or at a reply in it, so far down that the list
+  // hasn't loaded it as the scroll there starts.
+  @MainActor
+  static func measureFarLink(toReply reply: String?, at size: MeasuredSize) throws {
+    let entry = FeedFixture.aliceComment
+    let fixtures = try FixtureLaunch.directoryWithFeed(linked: entry, reply: reply)
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let launch = FixtureLaunch(fixtures: fixtures)
+    if let reply {
+      measureLink("\(circle.name), far down", launch, showing: reply, at: size)
+    } else {
+      open(launch, at: size).expectAtTop(entry, "\(circle.name) | linked entry", size)
+    }
+  }
+
+  // The reader taps a friend's name in a title page's details, which shows the
+  // friend's entry.
+  @MainActor
+  static func measureFriendLine(at size: MeasuredSize) throws {
+    let fixtures = try FixtureLaunch.copyOfFixtures()
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    try title.lengthen(in: fixtures)
+    let app = title.launch(
+      FixtureLaunch(fixtures: fixtures, textSize: size.rawValue, animations: .on)
+    )
+    let friend = app.buttons["Ben Ortiz"].firstMatch
+    app.scrollTo(friend)
+    friend.tap()
+    app.expectAtTop(FeedFixture.benCard, "\(title.name) | friend line", size, padding: 16)
   }
 
   // The reader comments from a title page's Start a conversation. The comment shows
@@ -310,40 +364,86 @@ struct MeasuredPage {
   static func measureStartedConversation(at size: MeasuredSize) throws {
     let fixtures = try FixtureLaunch.directoryWithTitleActivity(by: "user-alice")
     defer { try? FileManager.default.removeItem(at: fixtures) }
-    let update = FixtureUpdate("screen/title/incoming")
-    let holds = FixtureHolds()
-    let app = XCUIApplication()
-    app.launch(
-      with: FixtureLaunch(
-        fixtures: fixtures,
-        overrides: ["screen/title/movie"],
-        link: "screenr-dev://titles/movie/101",
-        textSize: size.rawValue,
-        update: update,
-        holds: holds,
-        posters: .solid
-      )
+    let launch = FixtureLaunch(
+      fixtures: fixtures,
+      overrides: ["screen/title/movie"],
+      link: "screenr-dev://titles/movie/101",
+      update: FixtureUpdate("screen/title/incoming")
     )
-    let start = app.buttons["Start a conversation"]
-    XCTAssertTrue(app.navigationBars["Night Crossing"].waitForExistence(timeout: 10), "\(size)")
-    app.scrollTo(start)
-    start.tap()
-    app.type("One", in: "Your comment", posting: app.buttons["Post comment"])
-    holds.hold("/api/screenr/title-comment")
-    app.buttons["Post comment"].tap()
-    XCTAssertTrue(app.buttons["Posting…"].waitForExistence(timeout: 5), "\(size)")
-    update.send()
-    holds.release("/api/screenr/title-comment")
-
-    let comment = app.entry(FeedFixture.benNewPost)
-    guard comment.waitForExistence(timeout: 10) else {
-      return XCTFail("\(size), the reader's comment isn't loaded")
+    measureStart(title.name, launch, field: "Your comment", button: "Post comment", at: size) {
+      $0.scrollTo($0.buttons["Start a conversation"])
     }
-    let place = comment.settledFrame()
-    print("PLACE | \(title.name) | started conversation | \(size) | \(rounded(place))")
-    XCTAssertTrue(comment.isHittable, "\(size), the reader's comment at \(place)")
-    XCTAssertGreaterThanOrEqual(place.minY, app.barBottom - 1, "\(size), the reader's comment")
-    XCTAssertLessThan(place.minY, app.bottomCover, "\(size), the reader's comment")
+  }
+
+  // The reader posts from Circle's Start a conversation, which its bar has, while
+  // they are down the feed. The post shows at the top.
+  @MainActor
+  static func measureStartedPost(at size: MeasuredSize) throws {
+    let fixtures = try FixtureLaunch.directoryWithOwnPost(in: "feed/incoming")
+    defer { try? FileManager.default.removeItem(at: fixtures) }
+    let launch = FixtureLaunch(
+      fixtures: fixtures,
+      overrides: ["screen/feed/default"],
+      update: FixtureUpdate("screen/feed/incoming")
+    )
+    measureStart(circle.name, launch, field: "Your post", button: "Post", at: size) {
+      $0.scrollTo($0.entry(FeedFixture.camSignalFire).buttons["More actions"])
+    }
+  }
+
+  @MainActor
+  private static func measureStart(
+    _ name: String,
+    _ launch: FixtureLaunch,
+    field: String,
+    button: String,
+    at size: MeasuredSize,
+    after scroll: (XCUIApplication) -> Void
+  ) {
+    let request = name == circle.name ? "discussion-post" : "title-comment"
+    let holds = FixtureHolds()
+    var launch = launch
+    launch.holds = holds
+    let app = open(launch, at: size, animations: .off)
+    scroll(app)
+    app.buttons["Start a conversation"].tap()
+    app.type("One", in: field, posting: app.buttons[button])
+    holds.hold("/api/screenr/\(request)")
+    app.buttons[button].tap()
+    XCTAssertTrue(app.buttons["Posting…"].waitForExistence(timeout: 5), "\(name), \(size)")
+    launch.update?.send()
+    holds.release("/api/screenr/\(request)")
+
+    let entry = app.entry(FeedFixture.benNewPost)
+    guard entry.waitForExistence(timeout: 10) else {
+      return XCTFail("\(name), \(size), the reader's post isn't loaded")
+    }
+    let place = entry.settledFrame()
+    print("PLACE | \(name) | started conversation | \(size) | \(rounded(place))")
+    XCTAssertTrue(entry.isHittable, "\(name), \(size), the reader's post at \(place)")
+    XCTAssertGreaterThanOrEqual(
+      place.minY,
+      app.barBottom - 1,
+      "\(name), \(size), the reader's post"
+    )
+    XCTAssertLessThan(place.minY, app.bottomCover, "\(name), \(size), the reader's post")
+  }
+
+  // A launch for a measurement that no one page's fixture starts.
+  @MainActor
+  private static func open(
+    _ launch: FixtureLaunch,
+    at size: MeasuredSize,
+    animations: FixtureLaunch.Animations = .on
+  ) -> XCUIApplication {
+    var launch = launch
+    launch.textSize = size.rawValue
+    launch.animations = animations
+    launch.posters = .solid
+    let app = XCUIApplication()
+    app.launch(with: launch)
+    XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10), "\(size)")
+    return app
   }
 
   @MainActor
@@ -368,6 +468,21 @@ struct MeasuredPage {
     let places = starts.map { "\(Int($0.rounded()))" }.joined(separator: " -> ")
     let text = size.map { "\($0)" } ?? "largest and back"
     print("PLACE | \(name) | \(change) | \(text) | \(places)\(more.isEmpty ? "" : ", \(more)")")
+  }
+
+  // Adds entries to the page's end, so that any other can scroll to the top of the
+  // screen.
+  private func lengthen(in fixtures: URL) throws {
+    try FixtureLaunch.edit(fixture, in: fixtures) { body in
+      guard var entries = body["conversations"] as? [[String: Any]],
+        var entry = entries.first(where: { $0["id"] as? String == reading })
+      else { throw CocoaError(.fileReadCorruptFile) }
+      for index in 0..<4 {
+        entry["id"] = "ffffffff-0000-4000-8000-00000000000\(index)"
+        entries.append(entry)
+      }
+      body["conversations"] = entries
+    }
   }
 
   private func addActivity(in fixtures: URL) throws {
@@ -430,6 +545,24 @@ private func rounded(_ range: ClosedRange<CGFloat>) -> String {
 extension XCUIApplication {
   @MainActor
   fileprivate var barBottom: CGFloat { navigationBars.firstMatch.frame.maxY }
+
+  // Checks that an entry comes to rest at the top of the screen. `padding` is its
+  // own around what it shows, which accessibility leaves out of its frame.
+  @MainActor
+  fileprivate func expectAtTop(
+    _ id: String,
+    _ what: String,
+    _ size: MeasuredSize,
+    padding: CGFloat = 0
+  ) {
+    let entry = entry(id)
+    guard entry.waitForExistence(timeout: 10) else {
+      return XCTFail("\(what), \(size), not loaded")
+    }
+    let place = entry.settledFrame()
+    print("PLACE | \(what) | \(size) | \(rounded(place)), the bar ending at \(Int(barBottom))")
+    XCTAssertEqual(place.minY, barBottom + padding, accuracy: 1, "\(what), \(size)")
+  }
 
   // Scrolls an entry or comment, found by a button in it, to start about
   // `distance` beneath the navigation bar.
