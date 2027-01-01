@@ -281,6 +281,21 @@ struct FeedList<Header: View>: View {
       report.ask(for: top)
     }
     report.letGo()
+    if place.row != nil { confirm(place) }
+  }
+
+  // Scrolls the place back again if SwiftUI undoes that. After this turn, it can
+  // repeat its scroll to the row, and then leave the feed there if its own scroll
+  // to the caret had already reached the place, so that `putBack(_:)` moved nothing.
+  // This task runs after that repeat, which SwiftUI queued first.
+  private func confirm(_ place: KeptPlace) {
+    report.confirming = Task {
+      guard !Task.isCancelled, !report.isMoving, let old = report.top,
+        let top = report.top(for: place), abs(top - old) >= 0.5
+      else { return }
+      position.scrollTo(y: top)
+      report.ask(for: top)
+    }
   }
 
   // Leaves the feed where it is, for the reader's next scroll or change.
@@ -472,6 +487,8 @@ private final class ScrollReport {
   // The height between the bars and the keyboard.
   var room = 0.0
   var composer: ComposerPlace?
+  // Sees that the place the last change kept stays, until another scroll or change.
+  var confirming: Task<Void, Never>?
   // The new read, the composer, and the row a scroll goes to, that wait for the
   // feed to stand still.
   var showing: Task<Void, Never>?
@@ -551,6 +568,7 @@ private final class ScrollReport {
 
   private func hold(_ place: KeptPlace) {
     if holds == 0 { heldComposer = composer }
+    confirming?.cancel()
     held = place
     holds += 1
   }
@@ -697,6 +715,7 @@ private final class ScrollReport {
       case .caret: nil
       }
     guard let target else { return }
+    confirming?.cancel()
     var transaction = Transaction()
     transaction.disablesAnimations = true
     withTransaction(transaction) { proxy.scrollTo(target) }

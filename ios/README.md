@@ -1737,6 +1737,13 @@ ScreenContent(model: model) { screen in
   one's place, since the feed isn't at the reader's then. One that comes later
   in the same turn, before SwiftUI makes the scroll of step 4, takes its place
   from where that scroll goes (`ScrollReport.ask(for:)`).
+  - **SwiftUI's late scrolls:** after that turn, SwiftUI can repeat its scroll to
+    the named row. When its own scroll to the caret had already taken the feed
+    back to the place, step 4 moved nothing, and the feed stayed at the row. That
+    left Post beneath the keyboard on a profile at Accessibility M, in a landing
+    check on 2026-12-31 and in 5 of 14 runs that tracing slowed, in the iOS 27.3
+    Simulator. So a task that runs after the repeat puts the place back again
+    (`FeedList.confirm(_:)`).
   - **Naming nothing otherwise:** SwiftUI moves the feed to hold what a scroll
     position names, or what a scroll last went to, by rules it doesn't document,
     so the feed names a row only within that turn, has no `scrollTargetLayout()`,
@@ -1825,9 +1832,9 @@ ScreenContent(model: model) { screen in
     header, and composers report their places in the feed's content, which
     scrolling doesn't change.
   - **Tests:** `ReaderPlaceTests` covers which place the feed keeps, and the
-    hosted `FeedPlaceTests` two changes in one turn, and a composer that the list
-    takes out and puts back as its card moves. In `ReadingPlaceTests`,
-    `FixtureUpdate` sends New activity to a scrolled feed after a text size
+    hosted `FeedPlaceTests` two changes in one turn, a composer that the list
+    takes out and puts back as its card moves, and SwiftUI's late scroll. In
+    `ReadingPlaceTests`, `FixtureUpdate` sends New activity to a scrolled feed after a text size
     change, beneath a profile's header, and around an open composer, a linked
     entry, and a comment that a reply arrives above; and the reader's own reply,
     at the default and the largest text size, and post, one of them as a finger

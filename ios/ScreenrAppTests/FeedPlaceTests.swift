@@ -6,7 +6,9 @@ import UIKit
 @testable import Screenr
 
 // The reader's place stays still through changes whose order a UI test can't
-// time, which these make in a window.
+// time, which these make in a window. They run one at a time, since an open
+// composer in one window takes focus and the keyboard from another's.
+@Suite(.serialized)
 @MainActor
 struct FeedPlaceTests {
   // The feed shows one change after the other in one turn of the main actor, the
@@ -47,6 +49,25 @@ struct FeedPlaceTests {
     let moved = try await feed.fieldAtRest()
     #expect(abs(moved.minY - place.minY) < 1)
   }
+
+  // As the card moves, SwiftUI's own scroll to the caret takes the feed back to the
+  // reader's place before the feed does, and then SwiftUI repeats its scroll to the
+  // card's row. It does so only at times, so the test makes both scrolls itself.
+  @Test func staysStillAsSwiftUIRepeatsItsScrollToTheCard() async throws {
+    let feed = try await HostedFeed(textSize: .accessibility1)
+    feed.model.open(.entry(HostedFeed.lastCard))
+    try await feed.scrollToField()
+    let place = try await feed.fieldAtRest()
+
+    try feed.replaceLastHolder()
+    let repeated = feed.repeatNextScroll(showingFieldAt: place)
+    feed.render()
+    await feed.settle()
+
+    let moved = try await feed.fieldAtRest()
+    #expect(repeated())
+    #expect(abs(moved.minY - place.minY) < 1)
+  }
 }
 
 // The fixture feed in a window, without the first of the reader's own entries.
@@ -59,7 +80,7 @@ private struct HostedFeed {
   let model = FeedModel(api: NoAPI(), refresh: {})
   let own: FeedItem
   private let conversations: [[String: Any]]
-  private let window: UIWindow
+  private let window: LaidOutWindow
 
   init(textSize: DynamicTypeSize = .large) async throws {
     let file = RecordedPush.directory.appending(path: "screen/feed/default.json")
@@ -76,7 +97,7 @@ private struct HostedFeed {
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
-    window = UIWindow(windowScene: scene)
+    window = LaidOutWindow(windowScene: scene)
     let host = AppearingHost(
       rootView: ShownFeedList(
         shown: shown,
@@ -136,6 +157,25 @@ private struct HostedFeed {
     return try #require(place)
   }
 
+  // Follows the next scroll that a layout makes with one that shows the field at
+  // `place`, and then, from the main queue, with the same scroll again. Gives
+  // whether it has done both.
+  func repeatNextScroll(showingFieldAt place: CGRect) -> () -> Bool {
+    var repeated = false
+    let start = scrollView?.contentOffset
+    window.laidOut = {
+      guard let scrollView, let field, scrollView.contentOffset != start else { return }
+      window.laidOut = nil
+      let row = scrollView.contentOffset
+      scrollView.contentOffset.y += field.minY - place.minY
+      DispatchQueue.main.async {
+        scrollView.contentOffset = row
+        repeated = true
+      }
+    }
+    return { repeated }
+  }
+
   // Has a new entry, the newest, hold the last card, with the old one in it.
   func replaceLastHolder() throws {
     guard var holder = conversations.first(where: { $0["id"] as? String == Self.lastCard }) else {
@@ -166,6 +206,16 @@ private struct HostedFeed {
   func settle() async {
     for _ in 0..<4 { await Task {}.value }
     window.layoutIfNeeded()
+  }
+}
+
+// Tells a test of each layout that the feed asks for.
+private final class LaidOutWindow: UIWindow {
+  var laidOut: (() -> Void)?
+
+  override func layoutIfNeeded() {
+    super.layoutIfNeeded()
+    laidOut?()
   }
 }
 
