@@ -34,16 +34,17 @@ struct FeedPlaceTests {
   @Test func staysStillAsAComposerMovesWithItsCard() async throws {
     let feed = try await HostedFeed(textSize: .accessibility5)
     feed.model.open(.entry(HostedFeed.lastCard))
-    let field = try await feed.scrollToField()
-    await feed.scroll(by: field.maxY - 60)
-    let place = try #require(feed.field)
+    try await feed.scrollToField()
+    let opened = try await feed.fieldAtRest()
+    await feed.scroll(by: opened.maxY - 60)
+    let place = try await feed.fieldAtRest()
     #expect(place.maxY < 100)
 
     try feed.replaceLastHolder()
     feed.render()
     await feed.settle()
 
-    let moved = try #require(feed.field)
+    let moved = try await feed.fieldAtRest()
     #expect(abs(moved.minY - place.minY) < 1)
   }
 }
@@ -115,10 +116,24 @@ private struct HostedFeed {
     await scroll(to: (scrollView?.contentOffset.y ?? 0) + distance)
   }
 
-  // Scrolls until the list loads the open composer, and gives its field's place.
-  func scrollToField() async throws -> CGRect {
+  // Scrolls until the list loads the open composer.
+  func scrollToField() async throws {
     for _ in 0..<100 where field == nil { await scroll(by: 300) }
-    return try #require(field)
+    try #require(field != nil)
+  }
+
+  // The field's place once it has stayed there for a second. After a field takes
+  // focus and the keyboard starts to rise, UIKit scrolls its caret into view with an
+  // animation, which a scroll made before then doesn't stop.
+  func fieldAtRest() async throws -> CGRect {
+    var (place, still) = (field, 0)
+    for _ in 0..<200 where still < 20 {
+      try await Task.sleep(for: .milliseconds(50))
+      still = field == place ? still + 1 : 0
+      place = field
+    }
+    try #require(still == 20, "The field never came to rest")
+    return try #require(place)
   }
 
   // Has a new entry, the newest, hold the last card, with the old one in it.
