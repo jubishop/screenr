@@ -1,6 +1,7 @@
 import Foundation
 import ScreenrKit
 import SwiftUI
+import Synchronization
 import Testing
 import UIKit
 import WebKit
@@ -172,21 +173,33 @@ struct TrailerPlayerTests {
   // Loads a stand-in for YouTube's IFrame Player API whose player plays a
   // silent file, and gives what it says of that: `ready`, then `playing` and
   // `pause`, or `NotAllowedError` for a refusal. It says each by asking for a
-  // page, such as `https://sound.example/playing`.
+  // page, such as `https://sound.example/1/playing`. WebKit asks about each page
+  // in a task of its own, and those can run in another order, so the pages are
+  // numbered from 0, and each waits for the ones before it.
   private static func sounding() -> (TrailerLoading, AsyncStream<String>) {
     let (sounds, sound) = AsyncStream.makeStream(of: String.self)
     let api = playerAPI(sound: silence)
+    let reports = Mutex((next: 0, early: [Int: String]()))
     let loading = TrailerLoading.recording(playerAPI: api) { url in
-      if url.host() == "sound.example" { sound.yield(url.lastPathComponent) }
+      let place = url.deletingLastPathComponent().lastPathComponent
+      guard url.host() == "sound.example", let number = Int(place) else { return }
+      reports.withLock { reports in
+        reports.early[number] = url.lastPathComponent
+        while let next = reports.early.removeValue(forKey: reports.next) {
+          sound.yield(next)
+          reports.next += 1
+        }
+      }
     }
     return (loading, sounds)
   }
 
   private static func playerAPI(sound: String) -> String {
     let script = """
+      let told = 0
       const tell = what => {
         const frame = document.createElement("iframe")
-        frame.src = "https://sound.example/" + what
+        frame.src = `https://sound.example/${told++}/${what}`
         document.body.append(frame)
       }
       const sound = new Audio("\(sound)")
